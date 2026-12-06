@@ -1,0 +1,7 @@
+<!-- Merge these entries into the generated android/app/src/main/AndroidManifest.xml -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- Add this category to the MAIN/LAUNCHER activity's existing intent-filter: -->
+    <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+</manifest>

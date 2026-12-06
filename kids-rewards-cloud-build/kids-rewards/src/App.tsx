@@ -1,0 +1,44 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+type Category={id:string;name:string;points:number};
+type Kid={id:string;name:string;avatar:string;createdAt:string;categories:Category[];history:{at:string;delta:number;categoryId:string}[]};
+const KEY='kids-rewards-v1', PIN_KEY='kids-rewards-pin';
+const avatars=['🦁','🐼','🦊','🐸','🐯','🐨','🦄','🐻','🐵','🐰','🐧','🐙'];
+const starter=():Kid[]=>[];
+const read=():Kid[]=>{try{const v=localStorage.getItem(KEY);return v?JSON.parse(v):starter()}catch{return starter()}};
+const monthKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+const total=(k:Kid)=>k.history.reduce((s,h)=>s+h.delta,0);
+const monthTotal=(k:Kid)=>k.history.filter(h=>h.at.slice(0,7)===monthKey()).reduce((s,h)=>s+h.delta,0);
+export default function App(){
+ const [kids,setKids]=useState<Kid[]>(read),[unlocked,setUnlocked]=useState(false),[pin,setPin]=useState(''),[pinError,setPinError]=useState(''),[selected,setSelected]=useState<string|null>(null),[newName,setNewName]=useState(''),[avatar,setAvatar]=useState(avatars[0]),[showAdd,setShowAdd]=useState(false),[newCategory,setNewCategory]=useState('');
+ const [editingPin,setEditingPin]=useState(false),[pinDraft,setPinDraft]=useState('');
+ const pinRef=useRef<HTMLInputElement>(null);
+ useEffect(()=>{localStorage.setItem(KEY,JSON.stringify(kids));},[kids]);
+ useEffect(()=>{const fn=(e:KeyboardEvent)=>{if(e.key==='Escape'){setShowAdd(false);setEditingPin(false);setSelected(null);}};window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)},[]);
+ const active=kids.find(k=>k.id===selected)||null;
+ const enterPin=(digit:string)=>{if(pin.length>=4)return;const next=pin+digit;setPin(next);if(next.length===4){const expected=localStorage.getItem(PIN_KEY)||'1234';if(next===expected){setUnlocked(true);setPinError('')}else{setPinError('Incorrect PIN. Try again.');setTimeout(()=>setPin(''),450)}}};
+ const changePoints=(kidId:string,catId:string,delta:number)=>setKids(prev=>prev.map(k=>k.id!==kidId?k:{...k,categories:k.categories.map(c=>c.id===catId?{...c,points:Math.max(0,c.points+delta)}:c),history:[...k.history,{at:new Date().toISOString(),delta,categoryId:catId}]}));
+ const addKid=()=>{const name=newName.trim();if(!name)return;setKids(p=>[...p,{id:crypto.randomUUID(),name,avatar,createdAt:new Date().toISOString(),categories:[{id:crypto.randomUUID(),name:'Daily Homework',points:0},{id:crypto.randomUUID(),name:'Good Behavior',points:0}],history:[]}]);setNewName('');setAvatar(avatars[0]);setShowAdd(false)};
+ const addCategory=()=>{if(!active||!newCategory.trim())return;setKids(p=>p.map(k=>k.id===active.id?{...k,categories:[...k.categories,{id:crypto.randomUUID(),name:newCategory.trim(),points:0}]}:k));setNewCategory('')};
+ const focusables='button,input,[tabindex="0"]';
+ const onKey=(e:React.KeyboardEvent)=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const all=Array.from(document.querySelectorAll<HTMLElement>(focusables)).filter(x=>!x.hasAttribute('disabled')&&x.offsetParent!==null);const i=all.indexOf(document.activeElement as HTMLElement);const step=e.key==='ArrowUp'||e.key==='ArrowLeft'?-1:1;all[(i+step+all.length)%all.length]?.focus()}if(e.key==='Enter'&&(document.activeElement===document.body)){(document.querySelector(focusables) as HTMLElement|null)?.focus()}};
+ if(!unlocked)return <main className="lock" onKeyDown={onKey}><div className="lock-card"><div className="lock-icon">🔒</div><p className="eyebrow">PARENT ACCESS</p><h1>Kids Rewards</h1><p className="muted">Enter your 4-digit parent PIN</p><div className="pin-dots">{[0,1,2,3].map(i=><span key={i} className={pin.length>i?'filled':''}/>)}</div>{pinError&&<p className="error">{pinError}</p>}<div className="pad">{['1','2','3','4','5','6','7','8','9','⌫','0','↵'].map(d=><button key={d} className="pad-key" onClick={()=>d==='⌫'?setPin(p=>p.slice(0,-1)):d==='↵'?setPin(''):enterPin(d)}>{d}</button>)}</div><p className="hint">Default PIN: 1234</p></div></main>;
+ return <main onKeyDown={onKey}>
+ <header className="topbar"><div className="brand"><span className="brand-mark">⭐</span><div><b>Kids Rewards</b><small>Little efforts. Big achievements.</small></div></div><button className="ghost" onClick={()=>{setPinDraft('');setEditingPin(true)}}>⚙ Parent settings</button></header>
+ {active?<section className="page">
+ <button className="back" onClick={()=>setSelected(null)}>← All kids</button>
+ <div className="profile-head"><div className="avatar large">{active.avatar}</div><div><p className="eyebrow">REWARD DASHBOARD</p><h1>{active.name}</h1><p className="muted">Every good choice deserves a celebration!</p></div></div>
+ <div className="stats"><div className="stat"><span>🏆 Lifetime points</span><strong>{total(active)}</strong><small>All-time achievements</small></div><div className="stat monthly"><span>🌈 This month</span><strong>{monthTotal(active)}</strong><small>{new Date().toLocaleString(undefined,{month:'long'})} points</small></div></div>
+ <div className="section-title"><div><h2>Reward categories</h2><p className="muted">Add points when you spot a great effort.</p></div></div>
+ <div className="category-grid">{active.categories.map(c=><article className="category" key={c.id}><div className="category-top"><div className="category-icon">✨</div><div><h3>{c.name}</h3><p className="muted">Points earned</p></div></div><div className="points">{c.points}<small> pts</small></div><div className="actions"><button className="minus" aria-label={`Undo one point for ${c.name}`} onClick={()=>changePoints(active.id,c.id,-1)} disabled={c.points===0}>−1 Undo</button><button className="plus" onClick={()=>changePoints(active.id,c.id,1)}>＋1 Point</button></div></article>)}</div>
+ <div className="add-category"><input value={newCategory} onChange={e=>setNewCategory(e.target.value)} placeholder="New category name" aria-label="New category name"/><button className="secondary" onClick={addCategory}>＋ Add category</button></div>
+ </section>:<section className="page">
+ <div className="hero"><div><p className="eyebrow">FAMILY REWARD CENTER</p><h1>Who's earning stars today? <span>⭐</span></h1><p className="muted">Celebrate learning, kindness, and everyday wins.</p></div><div className="hero-art">🌟</div></div>
+ <div className="section-title"><div><h2>Our superstars</h2><p className="muted">{kids.length} kid profile{kids.length===1?'':'s'} · Keep up the amazing work!</p></div><button className="primary" onClick={()=>setShowAdd(true)}>＋ Add Kid Profile</button></div>
+ {kids.length===0?<div className="empty"><div>🧸</div><h2>Your reward adventure starts here!</h2><p className="muted">Add your first kid profile to start celebrating achievements.</p><button className="primary" onClick={()=>setShowAdd(true)}>＋ Add first kid</button></div>:<div className="kids-grid">{kids.map(k=><button className="kid-card" key={k.id} onClick={()=>setSelected(k.id)}><div className="kid-avatar">{k.avatar}</div><h3>{k.name}</h3><div className="kid-stats"><span>🏆 <b>{total(k)}</b> total</span><span>🌈 <b>{monthTotal(k)}</b> this month</span></div><div className="open-profile">Open rewards <span>→</span></div></button>)}</div>}
+ </section>}
+ {showAdd&&<div className="modal-backdrop"><div className="modal"><button className="close" onClick={()=>setShowAdd(false)}>×</button><p className="eyebrow">NEW SUPERSTAR</p><h2>Add Kid Profile</h2><label>Kid's name<input autoFocus value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Enter name"/></label><label>Choose an avatar</label><div className="avatar-picker">{avatars.map(a=><button key={a} className={avatar===a?'chosen':''} onClick={()=>setAvatar(a)}>{a}</button>)}</div><div className="modal-actions"><button className="secondary" onClick={()=>setShowAdd(false)}>Cancel</button><button className="primary" onClick={addKid} disabled={!newName.trim()}>Create profile</button></div></div></div>}
+ {editingPin&&<div className="modal-backdrop"><div className="modal"><button className="close" onClick={()=>setEditingPin(false)}>×</button><p className="eyebrow">PARENT SETTINGS</p><h2>Change parent PIN</h2><p className="muted">Choose a new 4-digit PIN. Keep it somewhere safe.</p><label>New 4-digit PIN<input inputMode="numeric" maxLength={4} value={pinDraft} onChange={e=>setPinDraft(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="••••"/></label><div className="modal-actions"><button className="secondary" onClick={()=>setEditingPin(false)}>Cancel</button><button className="primary" disabled={pinDraft.length!==4} onClick={()=>{localStorage.setItem(PIN_KEY,pinDraft);setEditingPin(false)}}>Save PIN</button></div></div></div>}
+ <footer>Made for family moments <span>♥</span> · Data stays on this TV</footer>
+ </main>;
+}
